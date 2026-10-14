@@ -1,0 +1,1313 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Redline Rush</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Barlow:wght@400;500;600&family=IBM+Plex+Mono:wght@500;600&display=swap">
+<style>
+  /* Layout: one centred night-road stage, HUD strip above it, touch pad, emotes and leaderboard below. Single dark look by choice. */
+  :root {
+    --asphalt: #0d0f12;
+    --road: #1b1e23;
+    --paint: #e8e3d3;
+    --signal: #ffb000;
+    --brake: #ff3b2f;
+    --muted: #8b919b;
+    --line: #2a2e35;
+    --display: 'Big Shoulders Display', Impact, 'Arial Narrow', sans-serif;
+    --body: 'Barlow', system-ui, -apple-system, sans-serif;
+    --mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    background: var(--asphalt);
+    color: var(--paint);
+    font-family: var(--body);
+    font-size: 15px;
+    padding-block: 20px 28px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .shell { width: min(100%, 440px); margin-inline: auto; display: grid; gap: 14px; }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  h1 {
+    margin: 0; font-family: var(--display); font-weight: 900; font-size: 44px; line-height: .9;
+    text-transform: uppercase; letter-spacing: .01em; text-wrap: balance;
+  }
+  h1 span { color: var(--brake); }
+  .tag { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: .08em; text-transform: uppercase; }
+
+  .hud { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--line); border-radius: 4px; background: var(--road); }
+  .hud div { padding: 8px 12px; min-width: 0; }
+  .hud div + div { border-left: 1px solid var(--line); }
+  .hud label { display: block; color: var(--muted); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+  .hud output { display: block; font-family: var(--mono); font-weight: 600; font-size: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hud.two #o-score { font-size: 16px; padding-block: 3px; }
+  .hud small { font-size: 12px; color: var(--muted); margin-left: 3px; }
+
+  .stage { position: relative; width: min(100%, calc((100svh - 300px) * 0.6)); min-width: min(100%, 260px); margin-inline: auto; border: 1px solid var(--line); border-radius: 4px; overflow: hidden; background: #000; touch-action: none; user-select: none; -webkit-user-select: none; }
+  canvas { display: block; width: 100%; height: auto; aspect-ratio: 3 / 5; }
+
+  .panel { position: absolute; inset: 0; display: flex; overflow: auto; padding: 14px; background: rgba(9, 10, 12, .88); }
+  .panel[hidden] { display: none; }
+  .pin { margin: auto; display: grid; justify-items: center; gap: 9px; text-align: center; width: 100%; }
+  .panel h2 { margin: 0; font-family: var(--display); font-weight: 900; font-size: 40px; line-height: .95; text-transform: uppercase; text-wrap: balance; }
+  .panel p { margin: 0; color: var(--muted); max-width: 32ch; line-height: 1.4; font-size: 13px; }
+  .panel .big { font-family: var(--mono); font-weight: 600; font-size: 24px; color: var(--paint); }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .modes, .olrow { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+  .go { padding: 9px 18px; border: 2px solid var(--signal); border-radius: 3px; background: var(--signal); color: #1a1200; font-family: var(--display); font-weight: 900; font-size: 20px; letter-spacing: .06em; text-transform: uppercase; }
+  .go:hover:not(:disabled) { background: #ffc23d; border-color: #ffc23d; }
+  .go.alt { background: transparent; color: var(--paint); border-color: var(--paint); }
+  .go.alt:hover:not(:disabled) { background: rgba(232, 227, 211, .12); border-color: var(--paint); }
+  .go.sm { padding: 5px 11px; font-size: 15px; }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--paint); outline-offset: 2px; }
+
+  .online { display: grid; justify-items: center; gap: 9px; width: 100%; }
+  .online[hidden] { display: none; }
+  .namebox { display: flex; justify-content: center; width: 100%; }
+  .namebox[hidden] { display: none; }
+  #ol-name { width: min(100%, 200px); text-align: center; font-family: var(--body); }
+  .codebox, .invite, .chatbox { display: flex; gap: 6px; align-items: center; justify-content: center; flex-wrap: wrap; width: 100%; }
+  .online input { min-width: 0; padding: 7px 9px; border: 1px solid var(--line); border-radius: 3px; background: var(--road); color: var(--paint); font-family: var(--mono); font-size: 13px; }
+  #ol-code { width: 8ch; text-transform: uppercase; text-align: center; letter-spacing: .1em; box-sizing: content-box; }
+  #ol-link { width: min(100%, 210px); font-size: 11px; }
+  #ol-chat { width: min(100%, 190px); font-family: var(--body); }
+  .olstatus { font-family: var(--mono); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px; justify-content: center; }
+  .olstatus i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+  .olstatus.up i { background: #5ed39a; }
+  .olnote { min-height: 1.2em; }
+  .roster { list-style: none; margin: 0; padding: 0; width: 100%; text-align: left; }
+  .roster:empty { display: none; }
+  .roster li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 5px 2px; border-bottom: 1px solid var(--line); font-size: 13px; }
+  .roster .sw { width: 12px; height: 12px; border-radius: 2px; }
+  .roster .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .roster .tg { font-family: var(--mono); font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .roster .tg.ok { color: #5ed39a; }
+  .log { list-style: none; margin: 0; padding: 0; width: 100%; text-align: left; font-size: 12px; color: var(--muted); max-height: 5.5em; overflow: auto; }
+  .log:empty { display: none; }
+  .log li { padding: 1px 2px; overflow-wrap: anywhere; }
+  .log b { color: var(--paint); font-weight: 600; }
+
+  .pad { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1.4fr; gap: 8px; width: min(100%, 440px); margin-inline: auto; }
+  .pad[hidden] { display: none; }
+  .pad.lr { grid-template-columns: 1fr 1fr; }
+  .pad.lr [data-key="up"], .pad.lr [data-key="down"] { display: none; }
+  .pad button { min-width: 0; padding: 14px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--road); color: var(--paint); font-family: var(--display); font-weight: 700; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; touch-action: none; user-select: none; -webkit-user-select: none; }
+  .pad button.on { background: var(--signal); color: #1a1200; border-color: var(--signal); }
+  .emotes { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+  .emotes[hidden] { display: none; }
+  .emotes button { padding: 6px 14px; border: 1px solid var(--line); border-radius: 999px; background: var(--road); color: var(--paint); font-size: 13px; font-weight: 600; }
+  .emotes button:hover { border-color: var(--paint); }
+  .keys { margin: 0; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.6; }
+  kbd { font-family: var(--mono); font-size: 12px; padding: 1px 6px; border: 1px solid var(--line); border-radius: 3px; background: var(--road); color: var(--paint); }
+
+  .board { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+  .board[hidden] { display: none; }
+  .board h2 { margin: 0 0 8px; font-family: var(--display); font-weight: 900; font-size: 26px; text-transform: uppercase; letter-spacing: .02em; }
+  .board ol { list-style: none; margin: 0; padding: 0; }
+  .board li { display: grid; grid-template-columns: 2ch minmax(0, 1fr) auto; gap: 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .board li .rank { font-family: var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .board li .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .board li .pts { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .board li.me .nm, .board li.me .pts { color: var(--signal); }
+  .board p { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+
+<main class="shell">
+  <header>
+    <h1>Redline <span>Rush</span></h1>
+    <p class="tag">Night highway · 4 lanes</p>
+  </header>
+
+  <section class="hud" id="hud" aria-label="Race status">
+    <div><label for="o-score">Score</label><output id="o-score">0</output></div>
+    <div><label for="o-speed">Speed</label><output id="o-speed">0<small>km/h</small></output></div>
+    <div><label for="o-best" id="l-best">Best</label><output id="o-best">0</output></div>
+  </section>
+
+  <div class="stage" id="stage">
+    <canvas id="game" aria-label="Racing game"></canvas>
+    <div class="panel" id="panel">
+      <div class="pin">
+        <h2 id="p-title">Ready to race</h2>
+        <p id="p-text"></p>
+        <div class="big" id="p-big" hidden></div>
+        <div class="modes" id="modes">
+          <button class="go" id="go1" type="button">Solo</button>
+          <button class="go alt" id="go2" type="button">2 Players</button>
+          <button class="go alt" id="go3" type="button">Play online</button>
+        </div>
+        <button class="go" id="go" type="button" hidden>Resume</button>
+        <div class="online" id="online" hidden>
+          <div class="namebox" id="ol-namebox">
+            <input id="ol-name" maxlength="14" autocomplete="off" spellcheck="false" aria-label="Your name" placeholder="Your name">
+          </div>
+          <div class="olrow" id="ol-join">
+            <button class="go" id="ol-make" type="button">Create room</button>
+            <div class="codebox">
+              <input id="ol-code" maxlength="8" autocomplete="off" spellcheck="false" aria-label="Room code" placeholder="Code">
+              <button class="go alt sm" id="ol-go" type="button">Join</button>
+            </div>
+          </div>
+          <ul class="roster" id="ol-roster"></ul>
+          <div class="invite" id="ol-invite" hidden>
+            <input id="ol-link" readonly aria-label="Invite link">
+            <button class="go alt sm" id="ol-copy" type="button">Copy link</button>
+          </div>
+          <div class="olstatus" id="ol-status" hidden><i></i><span id="ol-status-text"></span></div>
+          <p class="olnote" id="ol-note"></p>
+          <ul class="log" id="ol-log"></ul>
+          <div class="chatbox" id="ol-chatbox" hidden>
+            <input id="ol-chat" maxlength="80" autocomplete="off" aria-label="Message" placeholder="Message the room">
+            <button class="go alt sm" id="ol-send" type="button">Send</button>
+          </div>
+          <div class="olrow">
+            <button class="go" id="ol-start" type="button" hidden>Start race</button>
+            <button class="go" id="ol-ready" type="button" hidden>I'm ready</button>
+            <button class="go alt" id="ol-leave" type="button">Back</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="pad" id="pad">
+    <button type="button" data-key="left">← Left</button>
+    <button type="button" data-key="down">Brake</button>
+    <button type="button" data-key="up">Boost</button>
+    <button type="button" data-key="right">Right →</button>
+  </div>
+  <div class="emotes" id="emotes" hidden>
+    <button type="button" data-e="gg">GG</button>
+    <button type="button" data-e="nice">Nice!</button>
+    <button type="button" data-e="oops">Oops</button>
+    <button type="button" data-e="again">Rematch?</button>
+  </div>
+  <p class="keys" id="keys"></p>
+
+  <section class="board" id="board" hidden>
+    <h2>Top drivers</h2>
+    <ol id="rows"></ol>
+    <p id="board-note">Loading scores…</p>
+  </section>
+</main>
+
+<script>
+/* Connects the game to the server. It provides the same room, user and name helpers the game uses,
+   backed by one WebSocket to /ws. */
+(function () {
+  window.REDLINE_STANDALONE = true;
+  function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+  function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+
+  var myId = lsGet('redline-id');
+  if (!/^u_[a-z0-9]{12,32}$/.test(myId || '')) {
+    var bytes = new Uint8Array(16);
+    try { crypto.getRandomValues(bytes); } catch (e) { for (var i = 0; i < 16; i++) bytes[i] = Math.floor(Math.random() * 256); }
+    myId = 'u_' + Array.prototype.map.call(bytes, function (b) { return (b % 36).toString(36); }).join('');
+    lsSet('redline-id', myId);
+  }
+  window.redlineId = function () { return myId; };
+
+  var nameInput = document.getElementById('ol-name');
+  if (nameInput) {
+    nameInput.value = (lsGet('redline-nick') || '').slice(0, 14);
+    nameInput.addEventListener('input', function () { lsSet('redline-nick', nameInput.value.trim().slice(0, 14)); });
+  }
+  window.redlineNick = function () {
+    var v = nameInput ? nameInput.value.trim() : '';
+    if (!v) v = lsGet('redline-nick') || '';
+    return v.replace(/[\u0000-\u001f<>&"']/g, '').slice(0, 14);
+  };
+
+  var names = {};
+  var ws = null, wsOpen = false, cur = null, reconnectTimer = null;
+  var connHandlers = [];
+
+  function setConnected(c) {
+    if (cur) cur.connected = c;
+    connHandlers.slice().forEach(function (h) { try { h(c); } catch (e) {} });
+  }
+  function rawSend(obj) { if (ws && wsOpen) { try { ws.send(JSON.stringify(obj)); } catch (e) {} } }
+
+  function sendJoin() {
+    if (!cur) return;
+    rawSend({ t: 'join', room: cur.name, id: myId, name: window.redlineNick(), create: cur.create && !cur.rejoin });
+  }
+
+  function connect() {
+    var proto = location.protocol === 'https:' ? 'wss://' : 'ws://';
+    ws = new WebSocket(proto + location.host + '/ws');
+    ws.onopen = function () { wsOpen = true; if (cur) sendJoin(); };
+    ws.onmessage = function (ev) {
+      var msg;
+      try { msg = JSON.parse(ev.data); } catch (e) { return; }
+      if (!cur) return;
+      if (msg.t === 'joined') {
+        cur.peer = msg.peer;
+        cur.rejoin = true;
+        setConnected(true);
+        if (cur.resolve) { var ok = cur.resolve; cur.resolve = null; cur.reject = null; clearTimeout(cur.timer); ok(cur.ns); }
+        else { cur.rejoin = true; rawSend({ t: 'p', patch: cur.presence }); }
+      } else if (msg.t === 'peers') {
+        msg.peers.forEach(function (p) { if (p.name) names[p.by] = p.name; });
+        cur.peers = msg.peers.map(function (p) {
+          return { peer: p.peer, by: p.by, isMe: p.peer === cur.peer, sameTab: p.peer === cur.peer, kind: 'viewer', guest: false, presence: p.presence || {}, updatedAt: Date.now() };
+        });
+        cur.peerHandlers.slice().forEach(function (h) { try { h({ peers: cur.peers, joined: [], left: [], updated: [] }); } catch (e) {} });
+      } else if (msg.t === 'err') {
+        if (cur.reject) { var rj = cur.reject; cur.resolve = null; cur.reject = null; clearTimeout(cur.timer); cur = null; rj({ code: msg.code || 'upstream_error', message: msg.code || '' }); }
+        else {
+          var c = cur; setConnected(false);
+          c.errHandlers.slice().forEach(function (h) { try { h({ code: 'upstream_error', message: msg.code || '' }); } catch (e) {} });
+        }
+      }
+    };
+    ws.onclose = function () {
+      wsOpen = false; ws = null;
+      if (cur) setConnected(false);
+      if (cur && !cur.left) { clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connect, 1500); }
+    };
+    ws.onerror = function () {};
+  }
+
+  var pend = {}, pendTimer = null;
+  function flushPresence() {
+    pendTimer = null;
+    if (!cur || !cur.peer) { pend = {}; return; }
+    var patch = pend; pend = {};
+    rawSend({ t: 'p', patch: patch });
+  }
+
+  var roomApi = {
+    join: function (name, opts) {
+      return new Promise(function (resolve, reject) {
+        if (cur) { reject({ code: 'limit_reached', message: 'already in a room' }); return; }
+        var ns = {
+          name: name,
+          emit: function () { return Promise.resolve(); },
+          on: function () { return function () {}; },
+          presence: function (patch) {
+            if (!cur) return Promise.resolve();
+            Object.keys(patch).forEach(function (k) {
+              if (patch[k] === null) delete cur.presence[k]; else cur.presence[k] = patch[k];
+              pend[k] = patch[k];
+            });
+            if (!pendTimer) pendTimer = setTimeout(flushPresence, 33);
+            return Promise.resolve();
+          },
+          peers: function () { return cur ? cur.peers : []; },
+          onPeers: function (h) {
+            cur.peerHandlers.push(h);
+            return function () { if (cur) cur.peerHandlers = cur.peerHandlers.filter(function (x) { return x !== h; }); };
+          },
+          connected: function () { return !!(cur && cur.connected); },
+          onConnection: function (h) {
+            connHandlers.push(h);
+            var c = !!(cur && cur.connected);
+            Promise.resolve().then(function () { h(c); });
+            return function () { connHandlers = connHandlers.filter(function (x) { return x !== h; }); };
+          },
+          leave: function () {
+            if (cur) { cur.left = true; rawSend({ t: 'leave' }); }
+            cur = null; connHandlers = []; pend = {};
+            return Promise.resolve();
+          }
+        };
+        cur = { name: name, create: !!(opts && opts.create), rejoin: false, peer: null, presence: {}, peers: [], peerHandlers: [], errHandlers: [], connected: false, left: false, ns: ns, resolve: resolve, reject: reject, timer: null };
+        cur.timer = setTimeout(function () {
+          if (cur && cur.reject) { var rj = cur.reject; cur.resolve = null; cur.reject = null; cur = null; rj({ code: 'upstream_error', message: 'no answer' }); }
+        }, 10000);
+        var origOn = ns.onPeers;
+        ns.onPeers = function (h, onError) { if (onError) cur.errHandlers.push(onError); return origOn(h); };
+        if (!ws) connect(); else if (wsOpen) sendJoin();
+      });
+    }
+  };
+
+  var userApi = {
+    id: function () { return Promise.resolve(myId); },
+    can: function () { return Promise.resolve(true); },
+    profiles: function (ids) {
+      var out = {};
+      [].concat(ids).forEach(function (id) { out[id] = { id: id, name: names[id] || '', avatarUrl: '', color: '', email: null, isMe: id === myId, guest: false }; });
+      return Promise.resolve(out);
+    }
+  };
+
+  window.claude = {
+    use: function (n) {
+      if (n === 'room') return Promise.resolve(roomApi);
+      if (n === 'user') return Promise.resolve(userApi);
+      return Promise.resolve(null);
+    }
+  };
+})();
+</script>
+
+<script>
+(function () {
+  var W = 360, H = 600;
+  var ROAD_L = 40, ROAD_R = 320, LANE_W = 70;
+  var LANES = [75, 145, 215, 285];
+  var RED = '#ff3b2f', AMBER = '#ffb000';
+  var COLORS = [RED, AMBER, '#2fd0ff', '#7dff6b'];
+  var EMO = { gg: 'GG', nice: 'Nice!', oops: 'Oops', again: 'Rematch?' };
+  var BASE_URL = location.origin + location.pathname;
+  var STEP = 1 / 60;
+  var INTRO = 'Dodge the traffic and slip past cars for bonus points. Share one keyboard in 2 Players, or race up to 3 friends online.';
+  var canvas = document.getElementById('game');
+  var ctx = canvas.getContext('2d');
+  var dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = W * dpr; canvas.height = H * dpr;
+  ctx.scale(dpr, dpr);
+
+  function $(id) { return document.getElementById(id); }
+  function noop() {}
+  var els = {
+    hud: $('hud'), score: $('o-score'), speed: $('o-speed'), best: $('o-best'), bestLabel: $('l-best'),
+    panel: $('panel'), title: $('p-title'), text: $('p-text'), big: $('p-big'),
+    modes: $('modes'), go1: $('go1'), go2: $('go2'), go3: $('go3'), go: $('go'),
+    online: $('online'), olNamebox: $('ol-namebox'), olName: $('ol-name'), olJoin: $('ol-join'), olMake: $('ol-make'), olCode: $('ol-code'), olGo: $('ol-go'),
+    roster: $('ol-roster'), olInvite: $('ol-invite'), olLink: $('ol-link'), olCopy: $('ol-copy'),
+    olStatus: $('ol-status'), olStatusText: $('ol-status-text'), olNote: $('ol-note'), olLog: $('ol-log'),
+    olChatbox: $('ol-chatbox'), olChat: $('ol-chat'), olSend: $('ol-send'),
+    olStart: $('ol-start'), olReady: $('ol-ready'), olLeave: $('ol-leave'),
+    pad: $('pad'), emotes: $('emotes'), keys: $('keys'), board: $('board'), rows: $('rows'), boardNote: $('board-note')
+  };
+
+  var best = 0;
+  try { best = parseInt(localStorage.getItem('redline-best') || '0', 10) || 0; } catch (e) {}
+  var wins = [0, 0];
+  els.best.textContent = best;
+
+  var keys = { left: false, right: false, up: false, down: false };
+  var k1 = { left: false, right: false };
+  var k2 = { left: false, right: false };
+  var players = 1;
+  var online = false;
+  var mode = 'ready';
+  var S;
+  var ENEMY_COLORS = ['#6b7686', '#d9d4c5', '#8b6f4e', '#5b6f8f', '#9a9a9a'];
+  var myName = '';
+
+  /* ---- online room state ---- */
+  var room = null, roomChecked = false, net = null, acc = 0;
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      var t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+  function R() { return S.rng ? S.rng() : Math.random(); }
+  function srand(a, b) { return a + R() * (b - a); }
+  function rand(a, b) { return a + Math.random() * (b - a); }
+
+  function mkCar(x, color, ctl, label) {
+    return { x: x, vx: 0, y: 470, color: color, alive: true, bonus: 0, deathDist: 0, ctl: ctl, label: label, remote: false, score: 0, tx: null, peer: null, name: '' };
+  }
+  function reset(order) {
+    var cars, me = 0, spawnMul = 1;
+    if (online && net && order) {
+      cars = order.map(function (peer, i) {
+        var isMe = peer === net.myPeer;
+        var c = mkCar(LANES[i], COLORS[i], isMe ? keys : { left: false, right: false }, '');
+        c.peer = peer; c.remote = !isMe; c.name = isMe ? 'YOU' : nameForPeer(peer);
+        if (isMe) me = i;
+        return c;
+      });
+      spawnMul = order.length >= 3 ? 0.7 : 0.8;
+    } else if (players === 2) {
+      cars = [mkCar(LANES[1], RED, k1, '1'), mkCar(LANES[2], AMBER, k2, '2')];
+      spawnMul = 0.8;
+    } else {
+      cars = [mkCar(LANES[2], RED, keys, '')];
+    }
+    S = { cars: cars, me: me, speed: 0, dist: 0, time: 0, spawn: 120, spawnMul: spawnMul, enemies: [], popups: [], shake: 0, rng: null, count: 0 };
+  }
+  reset();
+  function carScore(c) {
+    if (c.remote) return c.score || 0;
+    return Math.floor((c.alive ? S.dist : c.deathDist) / 20) + c.bonus;
+  }
+
+  /* ---- shared leaderboard (db + user capabilities; absent views simply hide it) ---- */
+  var db = null, user = null, uid = null, canPost = false, scoresDoc = null, remoteBest = 0, boardTok = 0;
+
+  function renderBoard(snap) {
+    var rows = [];
+    snap.docs.forEach(function (d) {
+      var v = d.data();
+      if (v && typeof v.best === 'number') rows.push({ id: d.id, best: v.best });
+    });
+    var tok = ++boardTok;
+    var ids = rows.map(function (r) { return r.id; });
+    var pr = ids.length ? user.profiles(ids) : Promise.resolve({});
+    pr.then(function (ps) {
+      if (tok !== boardTok) return;
+      els.rows.textContent = '';
+      if (!rows.length) {
+        els.boardNote.textContent = canPost ? 'No scores yet. Finish a solo run to post the first one.' : 'No scores yet.';
+        return;
+      }
+      els.boardNote.textContent = canPost ? 'Your best solo score is posted automatically.' : 'You can view the board but not post scores.';
+      rows.forEach(function (r, i) {
+        var li = document.createElement('li');
+        if (r.id === uid) li.className = 'me';
+        var a = document.createElement('span'); a.className = 'rank'; a.textContent = String(i + 1);
+        var b = document.createElement('span'); b.className = 'nm';
+        b.textContent = ((ps[r.id] && ps[r.id].name) || 'Driver') + (r.id === uid ? ' (you)' : '');
+        var c = document.createElement('span'); c.className = 'pts'; c.textContent = String(r.best);
+        li.appendChild(a); li.appendChild(b); li.appendChild(c);
+        els.rows.appendChild(li);
+      });
+    });
+  }
+
+  function renderBoardHttp(rows) {
+    els.board.hidden = false;
+    els.rows.textContent = '';
+    if (!rows.length) { els.boardNote.textContent = 'No scores yet. Finish a solo run to post the first one.'; return; }
+    els.boardNote.textContent = 'Your best solo score is posted automatically.';
+    rows.forEach(function (r, i) {
+      var li = document.createElement('li');
+      if (r.me) li.className = 'me';
+      var a = document.createElement('span'); a.className = 'rank'; a.textContent = String(i + 1);
+      var b = document.createElement('span'); b.className = 'nm'; b.textContent = String(r.name || 'Driver') + (r.me ? ' (you)' : '');
+      var c = document.createElement('span'); c.className = 'pts'; c.textContent = String(r.best);
+      li.appendChild(a); li.appendChild(b); li.appendChild(c);
+      els.rows.appendChild(li);
+    });
+  }
+  function loadBoardHttp() {
+    fetch('/api/scores?id=' + encodeURIComponent(window.redlineId())).then(function (r) { return r.json(); })
+      .then(function (rows) { if (Array.isArray(rows)) renderBoardHttp(rows); })
+      .catch(function () { els.board.hidden = false; els.boardNote.textContent = 'The leaderboard is unavailable right now.'; });
+  }
+  function postHttp(sc) {
+    if (sc <= remoteBest) return false;
+    remoteBest = sc;
+    fetch('/api/scores', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: window.redlineId(), name: window.redlineNick() || 'Driver', best: sc }) })
+      .then(loadBoardHttp).catch(noop);
+    return true;
+  }
+
+  function initShared() {
+    if (window.REDLINE_STANDALONE) {
+      window.claude.use('user').then(function (u) { user = u; });
+      loadBoardHttp(); setInterval(loadBoardHttp, 15000);
+      return;
+    }
+    if (!(window.claude && window.claude.use)) return;
+    Promise.all([window.claude.use('db'), window.claude.use('user')]).then(function (r) {
+      db = r[0]; user = r[1];
+      if (user) {
+        user.id().then(function (id) {
+          if (id) user.profiles([id]).then(function (ps) { myName = (ps[id] && ps[id].name) || ''; if (net) renderLobby(); });
+        });
+      }
+      if (!db || !user) return;
+      return user.id().then(function (id) {
+        uid = id;
+        if (!uid) return;
+        return user.can('data.write').then(function (c) {
+          canPost = (c !== false);
+          els.board.hidden = false;
+          scoresDoc = db.doc('scores/' + uid);
+          scoresDoc.get().then(function (s) {
+            var v = s.exists ? s.data() : null;
+            if (v && typeof v.best === 'number') {
+              remoteBest = v.best;
+              if (v.best > best && players === 1 && !online) { best = v.best; els.best.textContent = best; }
+            }
+          }).catch(noop);
+          db.collection('scores').orderBy('best', 'desc').limit(10).onSnapshot(renderBoard, function () {
+            els.boardNote.textContent = 'The leaderboard is unavailable right now.';
+          });
+        });
+      });
+    }).catch(noop);
+  }
+
+  var posting = false;
+  function postScore(sc) {
+    if (window.REDLINE_STANDALONE) return postHttp(sc);
+    if (!scoresDoc || !canPost || posting || sc <= remoteBest) return false;
+    var prev = remoteBest;
+    remoteBest = sc; posting = true;
+    scoresDoc.set({ best: sc, at: Date.now() }).then(function () { posting = false; })
+      .catch(function () { posting = false; remoteBest = prev; els.boardNote.textContent = 'Could not post your score to the board.'; });
+    return true;
+  }
+
+  /* ---- audio (optional, starts after a click) ---- */
+  var actx = null;
+  function audio() {
+    if (actx) return actx;
+    try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { actx = null; }
+    return actx;
+  }
+  function crashSound() {
+    var a = audio(); if (!a) return;
+    try {
+      var n = a.sampleRate * 0.5, buf = a.createBuffer(1, n, a.sampleRate), d = buf.getChannelData(0);
+      for (var i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 2);
+      var src = a.createBufferSource(), g = a.createGain();
+      src.buffer = buf; g.gain.value = 0.35; src.connect(g); g.connect(a.destination); src.start();
+    } catch (e) {}
+  }
+  function blip(f) {
+    var a = audio(); if (!a) return;
+    try {
+      var o = a.createOscillator(), g = a.createGain();
+      o.type = 'square'; o.frequency.value = f || 880; g.gain.value = 0.04;
+      g.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.12);
+      o.connect(g); g.connect(a.destination); o.start(); o.stop(a.currentTime + 0.12);
+    } catch (e) {}
+  }
+
+  /* ---- hud and panel ---- */
+  function rankOf() {
+    var mine = carScore(S.cars[S.me]), r = 1;
+    for (var i = 0; i < S.cars.length; i++) if (i !== S.me && carScore(S.cars[i]) > mine) r++;
+    return r;
+  }
+  function applyModeUi() {
+    var local2 = players === 2 && !online;
+    els.hud.classList.toggle('two', local2);
+    els.bestLabel.textContent = online ? 'Rank' : (local2 ? 'Wins' : 'Best');
+    els.pad.hidden = local2;
+    els.pad.classList.toggle('lr', online);
+    els.emotes.hidden = !online;
+    if (online) els.keys.innerHTML = '<kbd>←</kbd> <kbd>→</kbd> steer &nbsp; everyone races the same traffic';
+    else if (local2) els.keys.innerHTML = '<span style="color:' + RED + '">Red</span> <kbd>A</kbd> <kbd>D</kbd> &nbsp; <span style="color:' + AMBER + '">Amber</span> <kbd>←</kbd> <kbd>→</kbd> &nbsp; <kbd>P</kbd> pause';
+    else els.keys.innerHTML = '<kbd>←</kbd> <kbd>→</kbd> steer &nbsp; <kbd>↑</kbd> boost &nbsp; <kbd>↓</kbd> brake &nbsp; <kbd>P</kbd> pause &nbsp; <kbd>Space</kbd> start';
+    updateStats();
+  }
+  function updateStats() {
+    if (online) {
+      els.score.textContent = carScore(S.cars[S.me]);
+      els.best.textContent = rankOf() + ' / ' + S.cars.length;
+    } else if (players === 2) {
+      els.score.innerHTML = '<span style="color:' + S.cars[0].color + '">' + carScore(S.cars[0]) + '</span> · <span style="color:' + S.cars[1].color + '">' + carScore(S.cars[1]) + '</span>';
+      els.best.textContent = wins[0] + ' – ' + wins[1];
+    } else {
+      els.score.textContent = carScore(S.cars[0]);
+      els.best.textContent = best;
+    }
+  }
+  function showPanel(title, text, big, kind) {
+    els.title.textContent = title; els.text.textContent = text;
+    els.big.hidden = !big; els.big.textContent = big || '';
+    els.modes.hidden = kind !== 'start';
+    els.go.hidden = kind !== 'resume';
+    els.online.hidden = kind !== 'online';
+    els.panel.hidden = false;
+  }
+
+  /* ---- online lobby ---- */
+  function inviteLink(code) { return BASE_URL + '#' + code; }
+  function genCode() {
+    var c = 'abcdefghjkmnpqrstuvwxyz23456789', s = '';
+    for (var i = 0; i < 5; i++) s += c.charAt(Math.floor(Math.random() * c.length));
+    return s;
+  }
+  function nameForPeer(peer) {
+    if (!net) return 'Driver';
+    if (peer === net.myPeer) return myName || 'You';
+    for (var i = 0; i < net.others.length; i++) {
+      if (net.others[i].peer === peer) {
+        var by = net.others[i].by;
+        return (by && net.byName[by]) || ('Driver ' + String(peer).slice(0, 3));
+      }
+    }
+    return 'Driver';
+  }
+  function participants() {
+    var arr = [];
+    if (net.myPeer) arr.push({ peer: net.myPeer, isMe: true, host: net.host, ready: net.host ? true : net.ready });
+    net.others.forEach(function (p) {
+      var pr = p.presence || {};
+      arr.push({ peer: p.peer, isMe: false, host: !!pr.host, ready: !!pr.host || !!pr.ready });
+    });
+    arr.sort(function (a, b) {
+      if (a.host !== b.host) return a.host ? -1 : 1;
+      return a.peer < b.peer ? -1 : 1;
+    });
+    return arr;
+  }
+  function addLog(who, text) {
+    net.log.push({ who: who, text: text });
+    if (net.log.length > 6) net.log.shift();
+    renderLog();
+  }
+  function renderLog() {
+    els.olLog.textContent = '';
+    if (!net) return;
+    net.log.forEach(function (m) {
+      var li = document.createElement('li');
+      var b = document.createElement('b'); b.textContent = m.who + ': ';
+      li.appendChild(b); li.appendChild(document.createTextNode(m.text));
+      els.olLog.appendChild(li);
+    });
+    els.olLog.scrollTop = els.olLog.scrollHeight;
+  }
+  function li(color, name, tag, ok) {
+    var el = document.createElement('li');
+    var sw = document.createElement('span'); sw.className = 'sw'; sw.style.background = color;
+    var nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = name;
+    var tg = document.createElement('span'); tg.className = 'tg' + (ok ? ' ok' : ''); tg.textContent = tag;
+    el.appendChild(sw); el.appendChild(nm); el.appendChild(tg);
+    return el;
+  }
+  function renderLobby() {
+    var inRoom = !!net;
+    els.olNamebox.hidden = inRoom;
+    els.olJoin.hidden = inRoom;
+    els.olInvite.hidden = !inRoom;
+    els.olChatbox.hidden = !inRoom;
+    els.olStatus.hidden = !inRoom;
+    els.olLeave.textContent = inRoom ? 'Leave room' : 'Back';
+    els.roster.textContent = '';
+    if (!inRoom) { els.olStart.hidden = true; els.olReady.hidden = true; return; }
+    els.olLink.value = inviteLink(net.code);
+
+    var list = participants();
+    var racing = net.state === 'race';
+    if (net.state === 'result' && net.results) {
+      net.results.forEach(function (r, i) {
+        els.roster.appendChild(li(r.color, (i + 1) + '. ' + r.name, r.score + ' pts' + ((net.wins[r.peer] || 0) ? ' · ' + net.wins[r.peer] + 'W' : ''), i === 0));
+      });
+    } else {
+      list.forEach(function (p, i) {
+        var nm = p.isMe ? ((myName || 'You') + ' (you)') : nameForPeer(p.peer);
+        var tag = p.host ? 'Host' : (p.ready ? 'Ready' : 'Not ready');
+        if (i >= 4) tag = 'Spectating';
+        if ((net.wins[p.peer] || 0) > 0) tag += ' · ' + net.wins[p.peer] + 'W';
+        els.roster.appendChild(li(i < 4 ? COLORS[i] : '#555', nm, tag, p.ready && i < 4));
+      });
+    }
+
+    var conn = net.conn && !!net.myPeer;
+    els.olStatus.classList.toggle('up', conn);
+    els.olStatusText.textContent = conn ? ('Connected · ' + list.length + ' in room') : 'Connecting…';
+
+    var others = list.filter(function (p) { return !p.isMe && !p.host; }).slice(0, 3);
+    var allReady = others.every(function (p) { return p.ready; });
+    els.olStart.hidden = !net.host;
+    els.olStart.disabled = !(conn && others.length >= 1 && allReady && !racing);
+    els.olStart.textContent = net.round > 0 ? 'Race again' : 'Start race';
+    els.olReady.hidden = net.host;
+    els.olReady.textContent = net.ready ? 'Not ready' : "I'm ready";
+    els.olReady.className = 'go' + (net.ready ? ' alt' : '');
+    els.olReady.disabled = racing;
+
+    if (!net.host && !net.hostSeen && conn) els.olNote.textContent = 'Waiting for the host to appear…';
+    else if (net.state === 'race') els.olNote.textContent = 'A race is in progress. You join the next round.';
+    else if (net.host) {
+      if (!others.length) els.olNote.textContent = 'Send the link above and wait for a driver to join.';
+      else if (!allReady) els.olNote.textContent = 'Waiting for everyone to press ready.';
+      else els.olNote.textContent = 'Everyone is ready. Start when you like.';
+    } else els.olNote.textContent = net.ready ? 'Waiting for the host to start.' : 'Press ready when you are set.';
+  }
+  function openOnline() {
+    if (net) {
+      var ttl = net.state === 'result' ? 'Results' : 'Room ' + net.code.toUpperCase();
+      showPanel(ttl, net.state === 'result' ? 'Series wins are counted per driver in this room.' : 'Share the link. Up to 4 drivers race at once.', '', 'online');
+    } else {
+      els.olNote.textContent = '';
+      showPanel('Play online', 'Race friends through the same traffic. Create a room and send the link, or enter a code.', '', 'online');
+    }
+    renderLobby();
+  }
+  function explainNoRoom() {
+    showPanel('Online not available', 'Online rooms are not available in this browser. Try a current version of Chrome, Safari, Firefox or Edge.', '', 'start');
+  }
+  function joinRoom(code, host) {
+    if (!room || net) return;
+    els.olNote.textContent = 'Connecting…';
+    myName = window.redlineNick();
+    room.join('rr-' + code, { create: host }).then(function (r) {
+      net = { room: r, code: code, host: host, round: 0, myPeer: null, others: [], byName: {}, wins: {}, ready: false, state: 'lobby', results: null, order: [], last: '', log: [], seen: {}, eid: 0, mid: 0, conn: false, lastEmo: 0, hostSeen: host, unsubs: [], timer: null };
+      net.unsubs.push(r.onPeers(onPeers, peerErr));
+      net.unsubs.push(r.onConnection(function (c) { if (net) { net.conn = c; renderLobby(); } }, noop));
+      r.presence({ host: host, rr: 0, a: true, x: 0, s: 0, ready: false }).catch(noop);
+      net.timer = setTimeout(function () {
+        if (net && !(net.conn && net.myPeer)) els.olNote.textContent = 'Still not connected. Check your internet connection, then leave and try again.';
+      }, 8000);
+      openOnline();
+    }).catch(function (e) {
+      var code2 = e && e.code ? e.code : 'unknown';
+      var msgs = { not_found: 'No room with that code. Check the code, or ask the host to create the room first.', exists: 'That room code is already taken. Press Create room again.', limit_reached: 'That room is full.' };
+      els.olNote.textContent = msgs[code2] || ('Could not join the room (' + code2 + '). Check your connection and try again.');
+    });
+  }
+  function peerErr(e) {
+    if (net) els.olNote.textContent = 'Lost the room connection (' + ((e && e.code) || 'error') + '). Leave and rejoin.';
+  }
+  function leaveRoom() {
+    if (net) {
+      try { clearTimeout(net.timer); net.unsubs.forEach(function (u) { u(); }); net.room.leave(); } catch (e) {}
+    }
+    net = null; online = false; players = 1;
+    reset(); mode = 'ready'; applyModeUi();
+    showPanel('Ready to race', INTRO, '', 'start');
+  }
+
+  function onPeers(change) {
+    if (!net) return;
+    var valid = change.peers.filter(function (p) { return !(p.isMe && !p.sameTab); });
+    var i, me = null, others = [];
+    for (i = 0; i < valid.length; i++) { if (valid[i].isMe) me = valid[i]; else others.push(valid[i]); }
+    if (me) net.myPeer = me.peer;
+    net.others = others;
+
+    var hostPeer = null, need = [];
+    others.forEach(function (p) {
+      var pr = p.presence || {};
+      if (pr.host) hostPeer = p;
+      if (p.by && net.byName[p.by] === undefined) { net.byName[p.by] = ''; need.push(p.by); }
+      var seen = net.seen[p.peer];
+      if (!seen) {
+        net.seen[p.peer] = { e: pr.emo ? pr.emo.id : 0, m: pr.msg ? pr.msg.id : 0 };
+      } else {
+        if (pr.emo && pr.emo.id > seen.e) { seen.e = pr.emo.id; showEmote(p, pr.emo.k); }
+        if (pr.msg && pr.msg.id > seen.m) { seen.m = pr.msg.id; if (typeof pr.msg.t === 'string') addLog(nameForPeer(p.peer), pr.msg.t.slice(0, 80)); }
+      }
+    });
+    if (!net.host) net.hostSeen = !!hostPeer;
+    if (need.length && user) {
+      user.profiles(need).then(function (ps) {
+        if (!net) return;
+        need.forEach(function (id) { net.byName[id] = (ps[id] && ps[id].name) || ''; });
+        if (online && S) S.cars.forEach(function (c) { if (c.remote) c.name = nameForPeer(c.peer); });
+        renderLobby();
+      });
+    }
+
+    if (online && net.state === 'race') {
+      S.cars.forEach(function (c) {
+        if (!c.remote) return;
+        var p = null;
+        for (var j = 0; j < others.length; j++) if (others[j].peer === c.peer) p = others[j];
+        if (!p) {
+          if (c.alive) { c.alive = false; c.deathDist = S.dist; S.popups.push({ x: c.x, y: c.y - 40, t: 0, text: 'Left', color: c.color }); }
+        } else if (p.presence && p.presence.rr === net.round) {
+          if (typeof p.presence.x === 'number') c.tx = p.presence.x;
+          c.score = (p.presence.s | 0);
+          if (p.presence.a === false && c.alive) { c.alive = false; c.deathDist = S.dist; }
+        }
+      });
+    }
+
+    var st = hostPeer && hostPeer.presence ? hostPeer.presence.start : null;
+    if (!net.host && st && st.round > net.round && typeof st.seed === 'number' && Array.isArray(st.order)) {
+      net.round = st.round;
+      if (st.order.indexOf(net.myPeer) >= 0) { startOnline(st.order, st.seed); return; }
+      net.state = 'race';
+    }
+    renderLobby();
+  }
+
+  function sendState() {
+    if (!net || !S || !online) return;
+    var c = S.cars[S.me];
+    var patch = { rr: net.round, a: c.alive, x: Math.round(c.x), s: carScore(c) };
+    var key = patch.rr + '|' + patch.a + '|' + patch.x + '|' + patch.s;
+    if (key === net.last) return;
+    net.last = key;
+    net.room.presence(patch).catch(noop);
+  }
+
+  function startOnline(order, seed) {
+    audio();
+    online = true; players = order.length;
+    keys.left = keys.right = keys.up = keys.down = false;
+    reset(order);
+    S.rng = mulberry32(seed);
+    S.count = 3;
+    acc = 0; net.last = ''; net.order = order; net.results = null; net.state = 'race'; net.ready = false;
+    mode = 'count'; els.panel.hidden = true;
+    applyModeUi();
+    net.room.presence({ ready: false }).catch(noop);
+    sendState();
+  }
+
+  function showEmote(p, k) {
+    var t = EMO[k]; if (!t) return;
+    addLog(nameForPeer(p.peer), t);
+    if (online && S && net && net.state === 'race') {
+      for (var i = 0; i < S.cars.length; i++) {
+        if (S.cars[i].peer === p.peer) S.popups.push({ x: S.cars[i].x, y: S.cars[i].y - 56, t: 0, text: t, color: S.cars[i].color });
+      }
+    }
+  }
+  function sendEmote(k) {
+    if (!net || !EMO[k] || Date.now() - net.lastEmo < 800) return;
+    net.lastEmo = Date.now(); net.eid++;
+    net.room.presence({ emo: { id: net.eid, k: k } }).catch(noop);
+    addLog(myName || 'You', EMO[k]);
+    if (online && S && net.state === 'race') {
+      var c = S.cars[S.me];
+      S.popups.push({ x: c.x, y: c.y - 56, t: 0, text: EMO[k], color: c.color });
+    }
+  }
+  function sendChat() {
+    var t = els.olChat.value.replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, '').trim().slice(0, 80);
+    if (!net || !t) return;
+    net.mid++;
+    net.room.presence({ msg: { id: net.mid, t: t } }).catch(noop);
+    addLog(myName || 'You', t);
+    els.olChat.value = '';
+  }
+
+  /* ---- state changes ---- */
+  function start(n) {
+    audio();
+    players = n; online = false;
+    keys.left = keys.right = keys.up = keys.down = false; k1.left = k1.right = k2.left = k2.right = false;
+    reset(); mode = 'play'; els.panel.hidden = true;
+    applyModeUi();
+  }
+  function kill(c) {
+    c.alive = false; c.deathDist = S.dist; S.shake = 14; crashSound();
+    S.popups.push({ x: c.x, y: c.y - 40, t: 0, text: 'Out' });
+  }
+  function finish() {
+    mode = 'over';
+    if (online) {
+      var res = S.cars.map(function (c) { return { peer: c.peer, name: c.remote ? nameForPeer(c.peer) : (myName || 'You'), score: carScore(c), color: c.color }; });
+      res.sort(function (a, b) { return b.score - a.score; });
+      var tie = res.length > 1 && res[0].score === res[1].score;
+      if (!tie) net.wins[res[0].peer] = (net.wins[res[0].peer] || 0) + 1;
+      net.results = res; net.state = 'result';
+      var mine = res[0].peer === net.myPeer && !tie;
+      updateStats();
+      showPanel(tie ? 'Dead heat' : (mine ? 'You win' : (res[0].name + ' wins')), net.host ? 'Start another round when everyone is ready.' : 'Press ready for the next round. The host starts it.', res[0].score + ' pts', 'online');
+      renderLobby();
+      return;
+    }
+    if (players === 2) {
+      var s1 = carScore(S.cars[0]), s2 = carScore(S.cars[1]);
+      var title;
+      if (s1 > s2) { wins[0]++; title = 'Red wins'; }
+      else if (s2 > s1) { wins[1]++; title = 'Amber wins'; }
+      else title = 'Dead heat';
+      updateStats();
+      showPanel(title, 'Final scores, red then amber. Series: ' + wins[0] + ' – ' + wins[1] + '.', s1 + ' – ' + s2, 'start');
+      return;
+    }
+    var sc = carScore(S.cars[0]);
+    var isBest = sc > best;
+    if (isBest) { best = sc; try { localStorage.setItem('redline-best', String(best)); } catch (e) {} }
+    var posted = postScore(sc);
+    updateStats();
+    showPanel('Crashed', (isBest ? 'New best score.' : 'Best is ' + best + '.') + (posted ? ' Posted to the leaderboard.' : ''), sc + ' pts', 'start');
+  }
+  function togglePause() {
+    if (online) return;
+    if (mode === 'play') { mode = 'pause'; showPanel('Paused', 'Take a breath.', '', 'resume'); }
+    else if (mode === 'pause') { mode = 'play'; els.panel.hidden = true; }
+  }
+
+  els.go1.addEventListener('click', function () { start(1); });
+  els.go2.addEventListener('click', function () { start(2); });
+  els.go3.addEventListener('click', function () { if (room) openOnline(); else explainNoRoom(); });
+  els.go.addEventListener('click', togglePause);
+  els.olMake.addEventListener('click', function () { joinRoom(genCode(), true); });
+  els.olGo.addEventListener('click', function () {
+    var code = els.olCode.value.toLowerCase().replace(/[^a-z0-9]/g, '');
+    if (code.length < 4) { els.olNote.textContent = 'Enter the room code from your invite.'; return; }
+    joinRoom(code, false);
+  });
+  els.olCode.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') els.olGo.click(); });
+  els.olCode.addEventListener('keyup', function (e) { e.stopPropagation(); });
+  els.olName.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') els.olMake.click(); });
+  els.olName.addEventListener('keyup', function (e) { e.stopPropagation(); });
+  els.olChat.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Enter') sendChat(); });
+  els.olChat.addEventListener('keyup', function (e) { e.stopPropagation(); });
+  els.olSend.addEventListener('click', sendChat);
+  els.olCopy.addEventListener('click', function () {
+    if (!net) return;
+    var link = inviteLink(net.code);
+    var ok = function () { els.olNote.textContent = 'Link copied.'; };
+    var fail = function () { els.olLink.focus(); els.olLink.select(); els.olNote.textContent = 'Copy the link above.'; };
+    try { navigator.clipboard.writeText(link).then(ok, fail); } catch (e) { fail(); }
+  });
+  els.olReady.addEventListener('click', function () {
+    if (!net || net.host) return;
+    net.ready = !net.ready;
+    net.room.presence({ ready: net.ready }).catch(noop);
+    renderLobby();
+  });
+  els.olStart.addEventListener('click', function () {
+    if (!net || !net.host || !net.myPeer) return;
+    var list = participants().slice(0, 4);
+    var ok = list.every(function (p) { return p.host || p.ready; });
+    if (list.length < 2 || !ok) return;
+    var order = list.map(function (p) { return p.peer; });
+    net.round++;
+    var seed = Math.floor(Math.random() * 1000000000);
+    net.room.presence({ start: { round: net.round, seed: seed, order: order }, rr: net.round, a: true, x: 0, s: 0 }).catch(noop);
+    startOnline(order, seed);
+  });
+  els.olLeave.addEventListener('click', function () {
+    if (net) leaveRoom();
+    else showPanel('Ready to race', INTRO, '', 'start');
+  });
+  Array.prototype.forEach.call(els.emotes.querySelectorAll('button'), function (b) {
+    b.addEventListener('click', function () { sendEmote(b.dataset.e); });
+  });
+
+  /* ---- input ---- */
+  var keyMap = { ArrowLeft: 'left', a: 'left', A: 'left', ArrowRight: 'right', d: 'right', D: 'right', ArrowUp: 'up', w: 'up', W: 'up', ArrowDown: 'down', s: 'down', S: 'down' };
+  function mapKey(key) {
+    if (players === 2 && !online) {
+      if (key === 'ArrowLeft') return [k2, 'left'];
+      if (key === 'ArrowRight') return [k2, 'right'];
+      if (key === 'a' || key === 'A') return [k1, 'left'];
+      if (key === 'd' || key === 'D') return [k1, 'right'];
+      return null;
+    }
+    var k = keyMap[key];
+    return k ? [keys, k] : null;
+  }
+  window.addEventListener('keydown', function (e) {
+    if (e.key.indexOf('Arrow') === 0) e.preventDefault();
+    var m = mapKey(e.key);
+    if (m) { m[0][m[1]] = true; syncPad(); return; }
+    if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') { togglePause(); return; }
+    if ((e.key === ' ' || e.key === 'Enter') && !net && (mode === 'ready' || mode === 'over') && !(document.activeElement && document.activeElement.tagName === 'BUTTON')) { e.preventDefault(); start(players === 2 && online ? 1 : players); }
+  });
+  window.addEventListener('keyup', function (e) {
+    var m = mapKey(e.key);
+    if (m) { m[0][m[1]] = false; syncPad(); }
+  });
+  window.addEventListener('blur', function () {
+    keys.left = keys.right = keys.up = keys.down = false; k1.left = k1.right = k2.left = k2.right = false; syncPad();
+    if (mode === 'play') togglePause();
+  });
+
+  var padBtns = els.pad.querySelectorAll('button');
+  function syncPad() {
+    for (var i = 0; i < padBtns.length; i++) padBtns[i].classList.toggle('on', !!keys[padBtns[i].dataset.key]);
+  }
+  Array.prototype.forEach.call(padBtns, function (b) {
+    var k = b.dataset.key;
+    function down(e) { e.preventDefault(); keys[k] = true; try { b.setPointerCapture(e.pointerId); } catch (x) {} syncPad(); }
+    function up() { keys[k] = false; syncPad(); }
+    b.addEventListener('pointerdown', down);
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('lostpointercapture', up);
+  });
+
+  /* solo or online touch or mouse on the road: left half steers left, right half steers right */
+  var stage = $('stage');
+  var steerPointer = null;
+  stage.addEventListener('pointerdown', function (e) {
+    if ((players !== 1 && !online) || e.target.closest('.panel')) return;
+    steerPointer = e.pointerId; setSteer(e);
+  });
+  stage.addEventListener('pointermove', function (e) { if (e.pointerId === steerPointer) setSteer(e); });
+  function endSteer(e) { if (e.pointerId === steerPointer) { steerPointer = null; keys.left = keys.right = false; syncPad(); } }
+  stage.addEventListener('pointerup', endSteer);
+  stage.addEventListener('pointercancel', endSteer);
+  function setSteer(e) {
+    var r = stage.getBoundingClientRect(), x = (e.clientX - r.left) / r.width;
+    keys.left = x < 0.5; keys.right = x >= 0.5; syncPad();
+  }
+
+  /* ---- simulation ---- */
+  function trySpawn() {
+    var lane = Math.floor(R() * 4);
+    var v = srand(110, 230);
+    var color = ENEMY_COLORS[Math.floor(R() * ENEMY_COLORS.length)];
+    var busy = 0, clash = false;
+    for (var i = 0; i < S.enemies.length; i++) {
+      var e = S.enemies[i];
+      if (e.y < 260) busy++;
+      if (e.lane === lane && e.y < 150) clash = true;
+    }
+    if (clash || busy >= 3) return false;
+    S.enemies.push({ lane: lane, x: LANES[lane], y: -80, v: v, color: color, passed: [false, false, false, false], w: 34, h: 60 });
+    return true;
+  }
+
+  function update(dt) {
+    S.shake = Math.max(0, S.shake - dt * 40);
+    if (mode !== 'play') {
+      if (mode === 'over') S.speed = Math.max(0, S.speed - 500 * dt);
+      return;
+    }
+    S.time += dt;
+    var base = 260 + Math.min(260, S.time * 6);
+    var target = base;
+    if (players === 1) target += (keys.up ? 110 : 0) - (keys.down ? 150 : 0);
+    S.speed += (target - S.speed) * Math.min(1, dt * 2.2);
+    S.dist += S.speed * dt;
+
+    var ci, c;
+    for (ci = 0; ci < S.cars.length; ci++) {
+      c = S.cars[ci];
+      if (!c.alive) { c.y += (S.speed - 60) * dt; continue; }
+      if (c.remote) { if (c.tx !== null) c.x += (c.tx - c.x) * Math.min(1, dt * 14); continue; }
+      var steer = (c.ctl.left ? -1 : 0) + (c.ctl.right ? 1 : 0);
+      c.vx += (steer * 270 - c.vx) * Math.min(1, dt * 9);
+      c.x = Math.max(ROAD_L + 17, Math.min(ROAD_R - 17, c.x + c.vx * dt));
+    }
+
+    S.spawn -= S.speed * dt;
+    if (S.spawn <= 0 && S.speed > 150) {
+      if (trySpawn()) S.spawn = srand(150, 260) * (1 - Math.min(0.4, S.time / 160)) * S.spawnMul;
+      else S.spawn = 40;
+    }
+
+    for (var i = S.enemies.length - 1; i >= 0; i--) {
+      var e = S.enemies[i];
+      e.y += (S.speed - e.v) * dt;
+      if (e.y > H + 90 || e.y < -200) { S.enemies.splice(i, 1); continue; }
+      for (ci = 0; ci < S.cars.length; ci++) {
+        c = S.cars[ci];
+        if (!c.alive || c.remote) continue;
+        var dx = Math.abs(e.x - c.x), dy = Math.abs(e.y - c.y);
+        if (dx < (30 + e.w) / 2 - 3 && dy < (56 + e.h) / 2 - 4) { kill(c); continue; }
+        if (!e.passed[ci] && e.y - c.y > 45) {
+          e.passed[ci] = true;
+          if (dx < 78) {
+            c.bonus += 25; blip();
+            S.popups.push({ x: c.x, y: c.y - 40, t: 0, text: '+25 close' });
+          }
+        }
+      }
+    }
+    for (var j = S.popups.length - 1; j >= 0; j--) {
+      S.popups[j].t += dt; S.popups[j].y -= 40 * dt;
+      if (S.popups[j].t > 0.9) S.popups.splice(j, 1);
+    }
+
+    updateStats();
+    els.speed.innerHTML = Math.round(S.speed * 0.28) + '<small>km/h</small>';
+
+    var anyAlive = false;
+    for (ci = 0; ci < S.cars.length; ci++) if (S.cars[ci].alive) anyAlive = true;
+    if (!anyAlive) finish();
+  }
+
+  /* ---- drawing ---- */
+  function rr(x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawCar(cx, cy, w, h, color, player) {
+    var x = cx - w / 2, y = cy - h / 2;
+    ctx.save();
+    ctx.fillStyle = '#0a0a0a';
+    rr(x - 3, y + h * 0.12, 6, h * 0.24, 2); ctx.fill();
+    rr(x + w - 3, y + h * 0.12, 6, h * 0.24, 2); ctx.fill();
+    rr(x - 3, y + h * 0.66, 6, h * 0.24, 2); ctx.fill();
+    rr(x + w - 3, y + h * 0.66, 6, h * 0.24, 2); ctx.fill();
+    ctx.fillStyle = color;
+    rr(x, y, w, h, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,.28)';
+    rr(x + 4, y + h * 0.28, w - 8, h * 0.17, 3); ctx.fill();
+    rr(x + 5, y + h * 0.66, w - 10, h * 0.1, 3); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,.18)';
+    rr(x + 5, y + h * 0.46, w - 10, h * 0.18, 3); ctx.fill();
+    if (player) {
+      ctx.fillStyle = 'rgba(255,255,255,.85)';
+      ctx.fillRect(cx - 1.5, y + 2, 3, h - 4);
+    }
+    ctx.fillStyle = '#fff7c2';
+    ctx.fillRect(x + 3, y + 1, 7, 3); ctx.fillRect(x + w - 10, y + 1, 7, 3);
+    ctx.fillStyle = '#ff3b2f';
+    ctx.fillRect(x + 3, y + h - 4, 7, 3); ctx.fillRect(x + w - 10, y + h - 4, 7, 3);
+    ctx.restore();
+  }
+
+  function drawWorld() {
+    var off = S.dist;
+    ctx.fillStyle = '#090b0d'; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = '#1b1e23'; ctx.fillRect(ROAD_L, 0, ROAD_R - ROAD_L, H);
+
+    var y, p = ((off % 48) + 48) % 48;
+    for (y = -48 + p; y < H; y += 24) {
+      var odd = Math.round((y - p) / 24) % 2 !== 0;
+      ctx.fillStyle = odd ? '#e8e3d3' : '#c8372d';
+      ctx.fillRect(ROAD_L - 7, y, 7, 24);
+      ctx.fillRect(ROAD_R, y, 7, 24);
+    }
+
+    ctx.fillStyle = 'rgba(232,227,211,.8)';
+    var d = ((off % 60) + 60) % 60;
+    for (var k = 1; k < 4; k++) {
+      for (y = -60 + d; y < H; y += 60) ctx.fillRect(ROAD_L + k * LANE_W - 1.5, y, 3, 34);
+    }
+
+    var lp = ((off % 110) + 110) % 110;
+    for (y = -110 + lp; y < H + 20; y += 110) {
+      [14, W - 14].forEach(function (lx) {
+        var g = ctx.createRadialGradient(lx, y, 0, lx, y, 22);
+        g.addColorStop(0, 'rgba(255,176,0,.55)'); g.addColorStop(1, 'rgba(255,176,0,0)');
+        ctx.fillStyle = g; ctx.fillRect(lx - 22, y - 22, 44, 44);
+        ctx.fillStyle = '#ffb000'; ctx.fillRect(lx - 2, y - 2, 4, 4);
+      });
+    }
+  }
+
+  function drawFrame() {
+    ctx.save();
+    if (S.shake > 0) ctx.translate(rand(-S.shake, S.shake) * 0.4, rand(-S.shake, S.shake) * 0.4);
+    drawWorld();
+
+    var ci, c;
+    for (ci = 0; ci < S.cars.length; ci++) {
+      c = S.cars[ci];
+      if (!c.alive) continue;
+      var bg = ctx.createLinearGradient(0, c.y - 230, 0, c.y - 20);
+      bg.addColorStop(0, 'rgba(255,247,194,0)'); bg.addColorStop(1, 'rgba(255,247,194,' + (c.remote ? '.07' : '.16') + ')');
+      ctx.fillStyle = bg;
+      ctx.beginPath();
+      ctx.moveTo(c.x - 10, c.y - 26); ctx.lineTo(c.x + 10, c.y - 26);
+      ctx.lineTo(c.x + 55, c.y - 230); ctx.lineTo(c.x - 55, c.y - 230);
+      ctx.closePath(); ctx.fill();
+    }
+
+    for (var i = 0; i < S.enemies.length; i++) {
+      var e = S.enemies[i];
+      drawCar(e.x, e.y, e.w, e.h, e.color, false);
+    }
+
+    var multi = S.cars.length > 1;
+    for (ci = 0; ci < S.cars.length; ci++) {
+      c = S.cars[ci];
+      if (c.alive) {
+        if (c.remote) ctx.globalAlpha = 0.75;
+        drawCar(c.x, c.y, 30, 56, c.color, true);
+        ctx.globalAlpha = 1;
+        if (multi) {
+          ctx.font = '600 11px "IBM Plex Mono", monospace';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = c.color;
+          ctx.fillText(online ? String(c.name).slice(0, 9) : c.label, c.x, c.y - 38);
+        }
+      } else if (c.y < H + 80) {
+        ctx.fillStyle = 'rgba(255,59,47,.3)';
+        ctx.beginPath(); ctx.arc(c.x, c.y, 44, 0, Math.PI * 2); ctx.fill();
+        ctx.globalAlpha = 0.4;
+        drawCar(c.x, c.y, 30, 56, c.color, true);
+        ctx.globalAlpha = 1;
+      }
+    }
+
+    ctx.font = '600 14px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'center';
+    for (var j = 0; j < S.popups.length; j++) {
+      var p = S.popups[j];
+      var a = (1 - p.t / 0.9).toFixed(2);
+      ctx.fillStyle = p.color ? p.color : 'rgba(255,176,0,' + a + ')';
+      ctx.globalAlpha = p.color ? Math.max(0, 1 - p.t / 0.9) : 1;
+      ctx.fillText(p.text, p.x, p.y);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    if (online && S.cars.length > 1) {
+      var order = S.cars.slice().sort(function (a2, b2) { return carScore(b2) - carScore(a2); });
+      ctx.font = '600 11px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      for (var r = 0; r < order.length; r++) {
+        var oc = order[r];
+        ctx.globalAlpha = oc.alive ? 1 : 0.5;
+        ctx.fillStyle = oc.color; ctx.fillRect(8, 10 + r * 15, 8, 8);
+        ctx.fillStyle = '#e8e3d3';
+        ctx.fillText((r + 1) + ' ' + String(oc.name).slice(0, 8) + ' ' + carScore(oc), 21, 18 + r * 15);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (online && mode === 'count') {
+      ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#e8e3d3';
+      ctx.font = '900 96px "Big Shoulders Display", Impact, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(String(Math.max(1, Math.ceil(S.count))), W / 2, H / 2 + 30);
+    }
+    if (online && mode === 'play' && !S.cars[S.me].alive) {
+      ctx.fillStyle = 'rgba(232,227,211,.85)';
+      ctx.font = '600 12px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('You are out. Watching the finish…', W / 2, H - 24);
+    }
+
+    var vg = ctx.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.75);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.45)');
+    ctx.fillStyle = vg; ctx.fillRect(0, 0, W, H);
+  }
+
+  var last = performance.now();
+  var lastTick = 4;
+  function frame(now) {
+    var raw = (now - last) / 1000; last = now;
+    if (mode === 'ready') { S.dist += 120 * Math.min(0.033, raw); }
+    if (mode === 'count') {
+      S.count -= Math.min(0.1, raw);
+      var tk = Math.ceil(S.count);
+      if (tk !== lastTick && tk > 0) { lastTick = tk; blip(440); }
+      if (S.count <= 0) { mode = 'play'; acc = 0; lastTick = 4; blip(1100); S.popups.push({ x: S.cars[S.me].x, y: S.cars[S.me].y - 60, t: 0, text: 'GO!', color: '#e8e3d3' }); }
+    }
+    if (online && mode === 'play') {
+      /* fixed steps keep the shared traffic identical on every device */
+      acc += Math.min(0.1, raw);
+      var n = 0;
+      while (acc >= STEP && n < 6 && mode === 'play') { update(STEP); acc -= STEP; n++; }
+      if (acc > STEP * 6) acc = 0;
+    } else {
+      update(Math.min(0.033, raw));
+    }
+    if (mode === 'over') { els.speed.innerHTML = '0<small>km/h</small>'; }
+    if (online && net) sendState();
+    drawFrame();
+    requestAnimationFrame(frame);
+  }
+
+  function initRoom() {
+    var m = null;
+    try { m = /^#?([a-z0-9]{4,8})$/i.exec(location.hash || ''); } catch (e) {}
+    if (!(window.claude && window.claude.use)) { if (m) explainNoRoom(); return; }
+    window.claude.use('room').then(function (r) {
+      room = r; roomChecked = true;
+      if (!room) { if (m) explainNoRoom(); return; }
+      if (m) {
+        els.olCode.value = m[1].toUpperCase();
+        openOnline();
+        if (window.redlineNick()) joinRoom(m[1].toLowerCase(), false);
+        else els.olNote.textContent = 'Enter your name, then press Join.';
+      }
+    }).catch(function () { roomChecked = true; if (m) explainNoRoom(); });
+  }
+
+  applyModeUi();
+  showPanel('Ready to race', INTRO, '', 'start');
+  initShared();
+  initRoom();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
