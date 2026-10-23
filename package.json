@@ -1,0 +1,16 @@
+{
+  "name": "redline-rush",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Redline Rush: a 2D night-highway racer with live online rooms",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}
