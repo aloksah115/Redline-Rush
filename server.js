@@ -170,6 +170,7 @@ function applyPatch(m, patch) {
     if (v === null) { if (k !== 'host') delete pr[k]; return; }
     switch (k) {
       case 'rr': if (Number.isInteger(v) && v >= 0 && v < 100000) pr.rr = v; break;
+      case 'car': if (Number.isInteger(v) && v >= 0 && v < 6) pr.car = v; break;
       case 'a': if (typeof v === 'boolean') pr.a = v; break;
       case 'x': if (isNum(v)) pr.x = v; break;
       case 's': if (isNum(v)) pr.s = v; break;
